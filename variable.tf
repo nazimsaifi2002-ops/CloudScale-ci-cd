@@ -27,3 +27,8 @@ variable "grace_period" {
   type        = number
   default     = 300
 }
+variable "db_password" {
+  description = "database password"
+  type        = string
+  sensitive   = true
+}

@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CloudScale Tracker</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+:root{--bg:#0B1220;--card:#111A2E;--line:#1E2A44;--text:#E5E7EB;--muted:#94A3B8;--accent:#38BDF8;--bad:#FB7185;--good:#34D399}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:Inter,system-ui,sans-serif}
+a{color:var(--accent)}
+button,input,select{font:inherit;font-size:14px}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+header{border-bottom:1px solid var(--line);padding:18px 40px;display:flex;flex-wrap:wrap;gap:16px;align-items:center;justify-content:space-between}
+.brand{font-size:20px;font-weight:700}.brand span{color:var(--accent)}
+.pill{display:inline-flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:8px 14px;font-size:13px;color:#CBD5E1}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--muted)}
+.dot.ok{background:var(--good)}.dot.bad{background:var(--bad)}
+main{max-width:1160px;margin:0 auto;padding:36px 40px;display:flex;flex-direction:column;gap:24px}
+h1{margin:0;font-size:32px}h2{margin:0;font-size:17px}
+.sub{margin:6px 0 0;color:var(--muted)}
+.grid{display:grid;gap:20px;grid-template-columns:repeat(auto-fit,minmax(min(440px,100%),1fr))}
+.tiles{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px;display:flex;flex-direction:column;gap:16px}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px}
+.tile .l{font-size:13px;color:var(--muted)}.tile .v{font-size:28px;font-weight:700;margin-top:6px}
+.row{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end}
+.f{display:flex;flex-direction:column;gap:6px;flex:1;min-width:110px}
+label{font-size:12px;color:var(--muted)}
+input,select{height:44px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:0 12px;color-scheme:dark;width:100%}
+.btn{height:44px;padding:0 18px;border-radius:10px;border:1px solid var(--accent);background:transparent;color:var(--accent);font-weight:600;cursor:pointer}
+.btn.main{background:var(--accent);color:#04121F;border:0;font-weight:700}
+.btn.sm{height:36px;padding:0 12px;font-size:13px;border-radius:8px;font-weight:500}
+.btn.del{border-color:#9F1239;color:var(--bad)}
+.btn.ghost{border-color:#334155;color:var(--text)}
+.total{background:var(--bg);border:1px solid var(--line);border-radius:999px;padding:6px 14px;color:#fff;font-weight:600}
+.wrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:14px;min-width:560px}
+th{text-align:left;color:var(--muted);font-size:12px;font-weight:600;padding:10px 8px;border-bottom:1px solid var(--line)}
+td{padding:10px 8px;border-bottom:1px solid var(--line)}
+.r{text-align:right}.mut{color:var(--muted)}
+.act{display:flex;gap:8px;justify-content:flex-end;align-items:center}
+.act input{width:72px;height:36px;border-radius:8px;padding:0 8px;font-size:13px}
+.empty{color:var(--muted);padding:16px 8px}
+.msg{min-height:20px;font-size:13px;color:var(--bad)}
+.chart{position:relative;height:240px}
+@media (max-width:640px){header,main{padding-left:16px;padding-right:16px}}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><span>CloudScale</span> Tracker</div>
+  <div style="display:flex;flex-wrap:wrap;gap:12px">
+    <div class="pill"><span class="dot" id="hdot"></span><span id="htext">Checking API</span></div>
+    <div class="pill">Served by <b id="host">{{ host }}</b></div>
+  </div>
+</header>
+<main>
+  <div><h1>Dashboard</h1><p class="sub">Track inventory and spending, filter by date or category, and see it as charts.</p></div>
+  <div class="msg" id="msg" role="status" aria-live="polite"></div>
+
+  <section class="tiles">
+    <div class="tile"><div class="l">Total expenses</div><div class="v" id="t-total">0</div></div>
+    <div class="tile"><div class="l">Expense entries</div><div class="v" id="t-count">0</div></div>
+    <div class="tile"><div class="l">Inventory items</div><div class="v" id="t-items">0</div></div>
+    <div class="tile"><div class="l">Low stock</div><div class="v" id="t-low" style="color:var(--bad)">0</div></div>
+  </section>
+
+  <section class="grid">
+    <div class="card">
+      <h2>Filters</h2>
+      <div class="row">
+        <div class="f"><label for="fs">Start</label><input id="fs" type="date"></div>
+        <div class="f"><label for="fe">End</label><input id="fe" type="date"></div>
+        <div class="f"><label for="fc">Category</label>
+          <select id="fc"><option value="">All</option><option>Food</option><option>Transport</option><option>Rent</option><option>Supplies</option><option>Other</option></select></div>
+        <button class="btn" id="apply" type="button">Apply</button>
+        <button class="btn ghost" id="reset" type="button">Reset</button>
+      </div>
+      <div class="row" style="align-items:center"><span class="mut">Filtered total</span><span class="total" id="f-total">0</span><a href="#" id="csv">Export CSV (current filter)</a></div>
+    </div>
+    <div class="card">
+      <h2>Add expense</h2>
+      <div class="row">
+        <div class="f" style="flex:2"><label for="ed">Description</label><input id="ed" type="text" placeholder="e.g. Courier charges"></div>
+        <div class="f"><label for="ea">Amount</label><input id="ea" type="number" min="0" step="0.01" placeholder="0.00"></div>
+      </div>
+      <div class="row">
+        <div class="f"><label for="ec">Category</label>
+          <select id="ec"><option>Food</option><option>Transport</option><option>Rent</option><option>Supplies</option><option>Other</option></select></div>
+        <div class="f"><label for="edt">Date</label><input id="edt" type="date"></div>
+      </div>
+      <button class="btn main" id="add-exp" type="button">Add expense</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Expenses</h2>
+    <div class="wrap"><table>
+      <thead><tr><th>Date</th><th>Description</th><th>Category</th><th class="r">Amount</th><th></th></tr></thead>
+      <tbody id="exp-body"></tbody>
+    </table></div>
+  </section>
+
+  <section class="grid">
+    <div class="card"><h2>By category</h2><div class="chart"><canvas id="c-cat" role="img" aria-label="Spending by category"></canvas></div></div>
+    <div class="card"><h2>Spending over time</h2><div class="chart"><canvas id="c-time" role="img" aria-label="Spending over time"></canvas></div></div>
+  </section>
+
+  <section class="card">
+    <div class="row" style="justify-content:space-between;align-items:flex-end">
+      <h2>Inventory</h2>
+      <div class="row">
+        <div class="f" style="min-width:160px"><label for="in">Item name</label><input id="in" type="text" placeholder="e.g. Keyboard"></div>
+        <div class="f" style="max-width:110px"><label for="iq">Quantity</label><input id="iq" type="number" min="0" placeholder="0"></div>
+        <button class="btn main" id="add-item" type="button">Add item</button>
+      </div>
+    </div>
+    <div class="wrap"><table style="min-width:680px">
+      <thead><tr><th>ID</th><th>Name</th><th class="r">Qty</th><th>Status</th><th class="r">Actions</th></tr></thead>
+      <tbody id="item-body"></tbody>
+    </table></div>
+  </section>
+</main>
+
+<script>
+const LOW_STOCK = 5;
+const $ = (id) => document.getElementById(id);
+const money = (n) => "\u20B9 " + Number(n || 0).toLocaleString("en-IN");
+let expenses = [], charts = {};
+
+function el(tag, props, ...kids) {
+  const e = document.createElement(tag);
+  Object.assign(e, props || {});
+  kids.forEach((k) => e.append(k));
+  return e;
+}
+function say(text) { $("msg").textContent = text || ""; }
+
+async function api(path, options) {
+  const res = await fetch(path, options);
+  if (!res.ok) throw new Error(options && options.method ? options.method + " " + path + " failed (" + res.status + ")" : "Could not load " + path);
+  return res.status === 204 ? null : res.json();
+}
+const send = (method, body) => ({ method, headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
+const listOf = (d, key) => Array.isArray(d) ? d : (d && d[key]) || [];
+
+async function checkHealth() {
+  try { await api("/health"); $("hdot").className = "dot ok"; $("htext").textContent = "API healthy"; }
+  catch (e) { $("hdot").className = "dot bad"; $("htext").textContent = "API not reachable"; }
+}
+
+function query() {
+  const p = new URLSearchParams();
+  if ($("fs").value) p.set("start", $("fs").value);
+  if ($("fe").value) p.set("end", $("fe").value);
+  if ($("fc").value) p.set("category", $("fc").value);
+  const s = p.toString();
+  return s ? "?" + s : "";
+}
+
+async function loadExpenses() {
+  try {
+    expenses = listOf(await api("/expenses" + query()), "expenses");
+    const body = $("exp-body"); body.replaceChildren();
+    if (!expenses.length) body.append(el("tr", {}, el("td", { colSpan: 5, className: "empty", textContent: "No expenses yet. Add one above." })));
+    expenses.forEach((x) => {
+      const del = el("button", { type: "button", className: "btn sm del", textContent: "Delete" });
+      del.setAttribute("aria-label", "Delete expense " + x.description);
+      del.onclick = async () => { try { await api("/expenses/" + x.id, { method: "DELETE" }); say(""); loadExpenses(); } catch (e) { say(e.message); } };
+      body.append(el("tr", {},
+        el("td", { className: "mut", textContent: x.date || "" }), el("td", { textContent: x.description }),
+        el("td", { textContent: x.category || "" }), el("td", { className: "r", textContent: money(x.amount) }),
+        el("td", { className: "r" }, del)));
+    });
+    const total = expenses.reduce((s, x) => s + Number(x.amount || 0), 0);
+    $("t-total").textContent = money(total); $("f-total").textContent = money(total);
+    $("t-count").textContent = expenses.length;
+    drawCharts();
+  } catch (e) { say(e.message); }
+}
+
+function drawCharts() {
+  const byCat = {}, byDate = {};
+  expenses.forEach((x) => {
+    byCat[x.category || "Other"] = (byCat[x.category || "Other"] || 0) + Number(x.amount || 0);
+    byDate[x.date || "No date"] = (byDate[x.date || "No date"] || 0) + Number(x.amount || 0);
+  });
+  const dates = Object.keys(byDate).sort();
+  Object.values(charts).forEach((c) => c.destroy());
+  if (typeof Chart === "undefined") return;
+  Chart.defaults.color = "#94A3B8"; Chart.defaults.borderColor = "#1E2A44";
+  charts.cat = new Chart($("c-cat"), { type: "doughnut",
+    data: { labels: Object.keys(byCat), datasets: [{ data: Object.values(byCat), backgroundColor: ["#38BDF8", "#A78BFA", "#FB7185", "#FBBF24", "#34D399"], borderColor: "#111A2E" }] },
+    options: { maintainAspectRatio: false, plugins: { legend: { position: "right" } } } });
+  charts.time = new Chart($("c-time"), { type: "bar",
+    data: { labels: dates, datasets: [{ label: "Total", data: dates.map((d) => byDate[d]), backgroundColor: "#38BDF8", borderRadius: 6 }] },
+    options: { maintainAspectRatio: false, plugins: { legend: { display: false } } } });
+}
+
+async function loadItems() {
+  try {
+    const items = listOf(await api("/items"), "items");
+    const body = $("item-body"); body.replaceChildren();
+    if (!items.length) body.append(el("tr", {}, el("td", { colSpan: 5, className: "empty", textContent: "No items yet. Add one above." })));
+    items.forEach((it) => {
+      const qty = el("input", { type: "number", min: 0, value: it.quantity });
+      qty.setAttribute("aria-label", "New quantity for " + it.name);
+      const upd = el("button", { type: "button", className: "btn sm", textContent: "Update" });
+      upd.onclick = async () => { try { await api("/items/" + it.id, send("PUT", { quantity: Number(qty.value) })); say(""); loadItems(); } catch (e) { say(e.message); } };
+      const del = el("button", { type: "button", className: "btn sm del", textContent: "Delete" });
+      del.setAttribute("aria-label", "Delete item " + it.name);
+      del.onclick = async () => { try { await api("/items/" + it.id, { method: "DELETE" }); say(""); loadItems(); } catch (e) { say(e.message); } };
+      const low = Number(it.quantity) <= LOW_STOCK;
+      body.append(el("tr", {},
+        el("td", { className: "mut", textContent: it.id }), el("td", { textContent: it.name }),
+        el("td", { className: "r", textContent: it.quantity }),
+        el("td", { textContent: low ? "Low stock" : "In stock", style: "color:" + (low ? "var(--bad)" : "var(--good)") }),
+        el("td", {}, el("div", { className: "act" }, qty, upd, del))));
+    });
+    $("t-items").textContent = items.length;
+    $("t-low").textContent = items.filter((i) => Number(i.quantity) <= LOW_STOCK).length;
+  } catch (e) { say(e.message); }
+}
+
+$("add-exp").onclick = async () => {
+  const description = $("ed").value.trim(), amount = Number($("ea").value);
+  if (!description || !(amount > 0)) { say("Enter a description and an amount above 0."); return; }
+  try {
+    await api("/expenses", send("POST", { description, amount, category: $("ec").value, date: $("edt").value }));
+    $("ed").value = ""; $("ea").value = ""; say(""); loadExpenses();
+  } catch (e) { say(e.message); }
+};
+$("add-item").onclick = async () => {
+  const name = $("in").value.trim(), quantity = Number($("iq").value);
+  if (!name || $("iq").value === "" || quantity < 0) { say("Enter an item name and a quantity of 0 or more."); return; }
+  try { await api("/items", send("POST", { name, quantity })); $("in").value = ""; $("iq").value = ""; say(""); loadItems(); }
+  catch (e) { say(e.message); }
+};
+$("apply").onclick = loadExpenses;
+$("reset").onclick = () => { $("fs").value = ""; $("fe").value = ""; $("fc").value = ""; loadExpenses(); };
+$("csv").onclick = (ev) => {
+  ev.preventDefault();
+  const q = (v) => '"' + String(v == null ? "" : v).replace(/"/g, '""') + '"';
+  const lines = ["date,description,category,amount"].concat(expenses.map((x) => [x.date, x.description, x.category, x.amount].map(q).join(",")));
+  const a = el("a", { href: URL.createObjectURL(new Blob([lines.join("\n")], { type: "text/csv" })), download: "expenses.csv" });
+  a.click(); URL.revokeObjectURL(a.href);
+};
+
+$("edt").value = new Date().toISOString().slice(0, 10);
+checkHealth(); loadExpenses(); loadItems();
+</script>
+</body>
+</html>
