@@ -43,7 +43,7 @@ resource "aws_launch_template" "web" {
     dnf install -y docker
     systemctl enable --now docker
     aws ecr get-login-password --region ap-south-1 | docker login --username AWS --password-stdin ${split("/", aws_ecr_repository.app.repository_url)[0]}
-    docker run -d --restart always -p 80:5000 -e DATABASE_URL="postgresql://tracker_admin:${var.db_password}@${aws_db_instance.main.address}:${aws_db_instance.main.port}/tracker" ${aws_ecr_repository.app.repository_url}:${var.image_tag}
+    docker run -d --restart always -p 80:5000 -e DATABASE_URL="postgresql+psycopg2://tracker_admin:${var.db_password}@${aws_db_instance.main.address}:${aws_db_instance.main.port}/tracker" ${aws_ecr_repository.app.repository_url}:${var.image_tag}
   EOF
   )
 
